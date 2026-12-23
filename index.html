@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>搖一搖數字球抽獎盒｜防誤觸安全鎖版</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC 與 Noto Serif TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        paper: '#FAF6F0',      // 米白紙張底色
+                        milk: '#EDE3D5',       // 淺奶茶
+                        latte: '#C8A98E',      // 奶茶點綴
+                        woodLight: '#D8C2A8',  // 淺木色
+                        woodMid: '#B89B78',    // 木質中棕
+                        woodDark: '#8A6D4F',   // 深木框
+                        espresso: '#4A3B32',   // 深棕文字
+                        crimson: '#C04A3A',    // 日式柔和朱紅
+                        gold: '#D4A84F',       // 典雅暖金
+                        sage: '#6E917D',       // 沉穩鼠尾草綠
+                    },
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                        serif: ['"Noto Serif TC"', 'serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* 全域背景微紋理與防誤觸選取 */
+        body {
+            background-color: #F2EBE0;
+            background-image: radial-gradient(#D8C9B8 0.8px, transparent 0.8px);
+            background-size: 18px 18px;
+            color: #4A3B32;
+            font-family: 'Noto Sans TC', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 結果彈窗與數字球彈出動畫 */
+        @keyframes ballPopIn {
+            0% { opacity: 0; transform: scale(0.45) translateY(50px); }
+            65% { opacity: 1; transform: scale(1.06) translateY(-6px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-ball-pop {
+            animation: ballPopIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* 3-2-1 緩衝倒數縮放動畫 */
+        @keyframes countdownPop {
+            0% { opacity: 0; transform: scale(0.5); }
+            40% { opacity: 1; transform: scale(1.18); }
+            100% { opacity: 0.92; transform: scale(1); }
+        }
+        .animate-countdown {
+            animation: countdownPop 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* 柔和呼吸提示 */
+        @keyframes gentlePulse {
+            0%, 100% { opacity: 0.8; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.03); }
+        }
+        .animate-gentle-pulse {
+            animation: gentlePulse 2s ease-in-out infinite;
+        }
+
+        /* 隱藏滾動條但保留滑動能力 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* 防止手機觸控干擾物理畫布 */
+        canvas {
+            touch-action: none;
+            display: block;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center sm:p-5 p-0">
+
+    <!-- 手機直式最佳比例主容器 (桌面版置中卡片) -->
+    <div class="w-full sm:max-w-[420px] min-h-screen sm:min-h-[800px] sm:h-[840px] bg-paper sm:rounded-[34px] sm:shadow-2xl border-0 sm:border sm:border-latte/60 flex flex-col relative overflow-hidden">
+
+        <!-- 頂部細緻暖金紅裝飾條 -->
+        <div class="h-1.5 w-full bg-gradient-to-r from-latte via-crimson to-gold shrink-0"></div>
+
+        <!-- 頂部導覽列 -->
+        <header class="px-5 pt-4 pb-3 flex items-center justify-between border-b border-milk bg-paper/95 backdrop-blur-sm z-20 shrink-0">
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-crimson text-paper font-serif text-xs font-bold shadow-sm">球</span>
+                    <h1 class="font-serif text-lg font-bold tracking-wide text-espresso">搖一搖數字球抽獎盒</h1>
+                </div>
+                <div class="mt-1 flex items-center gap-2 text-xs font-medium text-woodDark">
+                    <span class="inline-flex items-center gap-1">
+                        <span class="w-2 h-2 rounded-full bg-sage animate-pulse"></span>
+                        <span id="remaining-badge">剩餘 16 / 16 顆</span>
+                    </span>
+                    <span class="text-latte">|</span>
+                    <span id="sensor-status-pill" class="text-[11px] text-woodDark/80">感測器待啟用</span>
+                </div>
+            </div>
+
+            <!-- 右上角：參加者視角 / 主持人控台 切換 -->
+            <button id="toggle-view-btn" onclick="toggleView()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-milk hover:bg-woodLight/60 active:scale-95 transition text-xs font-bold text-espresso border border-latte/50 shadow-sm cursor-pointer">
+                <svg class="w-4 h-4 text-woodDark" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+                </svg>
+                <span id="toggle-view-text">主持人控台</span>
+            </button>
+        </header>
+
+        <!-- 主要內容區 -->
+        <main class="flex-1 flex flex-col relative overflow-y-auto no-scrollbar">
+
+            <!-- ================= 視角 1：零輸入框起始頁（授權感測器） ================= -->
+            <section id="view-entry" class="flex-1 flex flex-col items-center justify-center px-7 py-8 text-center">
+                <!-- 日式木框壓克力抽獎盒插畫 -->
+                <div class="w-32 h-32 rounded-[28px] bg-milk/70 border-2 border-latte/70 flex items-center justify-center mb-6 shadow-inner relative">
+                    <svg class="w-20 h-20" viewBox="0 0 64 64" fill="none">
+                        <!-- 外木框 -->
+                        <rect x="8" y="8" width="48" height="40" rx="7" fill="#FAF6F0" stroke="#8A6D4F" stroke-width="4"/>
+                        <!-- 底部出口滑門 -->
+                        <rect x="23" y="46" width="18" height="8" rx="3" fill="#C8A98E" stroke="#4A3B32" stroke-width="2"/>
+                        <!-- 馬卡龍數字球 -->
+                        <circle cx="21" cy="35" r="7.5" fill="#D97B6C" stroke="#4A3B32" stroke-width="1.5"/>
+                        <circle cx="38" cy="36" r="7.5" fill="#7AA38D" stroke="#4A3B32" stroke-width="1.5"/>
+                        <circle cx="30" cy="23" r="7.5" fill="#D4A84F" stroke="#4A3B32" stroke-width="1.5"/>
+                        <circle cx="44" cy="22" r="6.5" fill="#8BA6B8" stroke="#4A3B32" stroke-width="1.5"/>
+                        <!-- 球體高光 -->
+                        <circle cx="18.5" cy="32" r="2.2" fill="white" opacity="0.7"/>
+                        <circle cx="27.5" cy="20" r="2.2" fill="white" opacity="0.7"/>
+                    </svg>
+                    <span class="absolute -top-2 -right-2 bg-crimson text-paper text-[11px] font-bold px-2.5 py-0.5 rounded-full shadow">1～16 號</span>
+                </div>
+
+                <!-- 特色安心標籤 -->
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage/15 border border-sage/40 text-sage text-xs font-bold mb-3">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                    <span>傳遞安全鎖・免打字防 iOS 彈窗</span>
+                </div>
+
+                <h2 class="font-serif text-2xl font-bold text-espresso mb-2">一隻手機輪流搖最對味</h2>
+                <p class="text-sm text-woodDark leading-relaxed mb-8">
+                    專為聚會輪流傳遞設計，內建<strong class="text-espresso">傳遞安全鎖</strong>、<br>
+                    <strong class="text-espresso">3-2-1 緩衝倒數</strong>與<strong class="text-espresso">停止自動洩氣</strong>，<br>
+                    遞手機不小心晃到也絕不會誤觸掉球！
+                </p>
+
+                <div class="w-full space-y-4">
+                    <button id="start-sensor-btn" onclick="enterStageWithSensor()"
+                        class="w-full py-4 rounded-2xl bg-crimson hover:bg-[#a93f31] active:scale-[0.98] text-paper font-bold text-base shadow-lg shadow-crimson/20 transition flex items-center justify-center gap-2.5 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                        </svg>
+                        <span>開始並開啟搖動感測</span>
+                    </button>
+
+                    <p class="text-[11px] text-woodDark/80 leading-relaxed px-3">
+                        ※ iPhone Safari 請點選「<strong>允許</strong>」動作與方向權限；即使未授權或電腦環境也能順暢進入預覽。
+                    </p>
+                </div>
+            </section>
+
+            <!-- ================= 視角 2：主舞台 — 物理木盒與防誤觸安全鎖 ================= -->
+            <section id="view-stage" class="hidden flex-1 flex flex-col justify-between px-4 py-3 relative">
+
+                <!-- 頂部狀態提示條 -->
+                <div class="w-full flex items-center justify-between bg-milk/65 border border-latte/40 px-3.5 py-2.5 rounded-2xl shrink-0">
+                    <div class="flex items-center gap-2 text-xs font-bold text-espresso">
+                        <span id="phase-dot" class="w-2.5 h-2.5 rounded-full bg-woodMid shadow-sm"></span>
+                        <span id="phase-label">已上鎖（傳遞手機中）</span>
+                    </div>
+                    <div id="stage-top-hint" class="text-[11px] font-bold text-woodDark">
+                        接穩後點擊解鎖
+                    </div>
+                </div>
+
+                <!-- 物理抽獎盒 Canvas 容器 + 疊層遮罩 -->
+                <div class="relative w-full flex-1 flex flex-col items-center justify-center my-2 min-h-[395px]">
+                    <canvas id="lottery-canvas" class="w-full h-full max-h-[465px] rounded-2xl"></canvas>
+
+                    <!-- 防誤觸疊層 A：已上鎖（傳遞手機中） -->
+                    <div id="lock-overlay" class="absolute inset-x-4 top-6 bottom-20 rounded-2xl bg-paper/70 backdrop-blur-[2px] border-2 border-dashed border-latte/80 flex flex-col items-center justify-center p-5 text-center transition-all duration-300 z-10">
+                        <div class="w-12 h-12 rounded-2xl bg-milk border border-latte/60 flex items-center justify-center text-woodDark shadow-sm mb-3">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                            </svg>
+                        </div>
+                        <p class="font-serif text-base font-bold text-espresso mb-1">傳遞安全鎖已開啟</p>
+                        <p class="text-xs text-woodDark mb-5 leading-relaxed">
+                            遞手機時晃到不會掉球<br>
+                            （盒子內的球仍會跟著輕輕滾動）
+                        </p>
+                        <button id="unlock-btn" onclick="startCountdownToShake()"
+                            class="w-full max-w-[240px] py-3.5 px-5 rounded-2xl bg-crimson hover:bg-[#a93f31] active:scale-95 text-paper font-bold text-sm shadow-lg shadow-crimson/25 transition flex items-center justify-center gap-2 cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/>
+                            </svg>
+                            <span>我準備好了，開始搖！</span>
+                        </button>
+                    </div>
+
+                    <!-- 防誤觸疊層 B：1 秒 3-2-1 緩衝倒數 -->
+                    <div id="countdown-overlay" class="hidden absolute inset-x-4 top-6 bottom-20 rounded-2xl bg-paper/55 backdrop-blur-[2px] flex flex-col items-center justify-center z-20 pointer-events-none">
+                        <span id="countdown-number" class="font-serif text-8xl font-black text-crimson drop-shadow-md">3</span>
+                        <span class="mt-2 text-xs font-bold tracking-widest text-espresso bg-paper/90 px-3 py-1 rounded-full border border-latte/50">握緊手機，準備開搖！</span>
+                    </div>
+
+                    <!-- 抽獎盒已空疊層 -->
+                    <div id="empty-overlay" class="hidden absolute inset-x-4 top-6 bottom-20 rounded-2xl bg-paper/85 backdrop-blur-xs border-2 border-dashed border-latte flex flex-col items-center justify-center p-5 text-center z-10">
+                        <p class="font-serif text-xl font-bold text-espresso mb-2">16 顆幸運球已全部抽完！</p>
+                        <p class="text-xs text-woodDark mb-4">你可以前往右上角「主持人控台」檢視紀錄或全部重置。</p>
+                        <button onclick="toggleView()" class="px-5 py-2.5 rounded-xl bg-espresso text-paper text-xs font-bold shadow cursor-pointer">
+                            打開主持人控台
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 下方：持續搖晃集氣條與洩氣提示 -->
+                <div class="w-full bg-white/90 border border-milk rounded-2xl p-3.5 shadow-sm shrink-0 space-y-2.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-bold text-espresso flex items-center gap-1.5">
+                            <svg class="w-4 h-4 text-crimson" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                            <span>持續搖晃集氣條</span>
+                        </span>
+                        <span id="shake-percent-text" class="font-serif font-bold text-crimson text-sm">0%</span>
+                    </div>
+
+                    <!-- 進度條 -->
+                    <div class="w-full h-3.5 bg-milk rounded-full overflow-hidden p-0.5 border border-latte/40">
+                        <div id="shake-progress-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-latte via-gold to-crimson transition-all duration-75"></div>
+                    </div>
+
+                    <!-- 即時加速度與狀態說明 -->
+                    <div class="flex items-center justify-between text-[11px] text-woodDark">
+                        <span id="sensor-live-msg">停止搖晃超過 0.35 秒，進度會自動洩氣歸零</span>
+                        <span id="accel-meter" class="font-mono text-woodDark/75 shrink-0 ml-2">0.0 m/s²</span>
+                    </div>
+                </div>
+
+                <!-- 畫面最底部：極低調的桌機測試／無感測器備案 -->
+                <div class="text-center pt-2 pb-1 shrink-0">
+                    <button id="desktop-fallback-btn"
+                        class="text-[11px] text-woodDark/50 hover:text-woodDark underline decoration-dotted transition cursor-pointer select-none px-3 py-1 disabled:opacity-30 disabled:no-underline disabled:cursor-not-allowed"
+                        title="僅在已解鎖且倒數結束後有效，方便電腦瀏覽器預覽物理掉球">
+                        電腦測試／無感測器備案：按住集氣
+                    </button>
+                </div>
+            </section>
+
+            <!-- ================= 視角 3：主持人控台 (4x4 網格與單顆放回) ================= -->
+            <section id="view-host" class="hidden flex-1 flex flex-col px-5 py-4">
+                <div class="flex items-center justify-between mb-2">
+                    <div>
+                        <h2 class="font-serif text-lg font-bold text-espresso">主持人控台</h2>
+                        <p class="text-xs text-woodDark">點擊「已抽出」的號碼球可放回盒內重抽</p>
+                    </div>
+                    <div class="px-2.5 py-1 rounded-full bg-milk border border-latte/50 text-xs font-bold text-espresso" id="host-remaining-pill">
+                        剩 16 顆
+                    </div>
+                </div>
+
+                <!-- 圖例 -->
+                <div class="flex items-center gap-4 text-[11px] font-medium text-woodDark mb-3">
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-white border border-latte"></span>未抽出（盒內）</span>
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-sage"></span>已抽出（點此放回）</span>
+                </div>
+
+                <!-- 4x4 狀態網格 -->
+                <div id="host-grid" class="grid grid-cols-4 gap-2.5 flex-1 content-start mb-4">
+                    <!-- JS 動態生成 -->
+                </div>
+
+                <!-- 控台底部操作 -->
+                <div class="pt-3 border-t border-milk space-y-2">
+                    <button onclick="openResetConfirm()" class="w-full py-3.5 rounded-2xl bg-crimson/10 hover:bg-crimson hover:text-paper text-crimson border border-crimson/30 font-bold text-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        <span>全部重置（16 顆）</span>
+                    </button>
+                    <p class="text-[11px] text-center text-woodDark/70">所有狀態均自動保存於此裝置，避免誤關分頁遺失紀錄。</p>
+                </div>
+            </section>
+        </main>
+
+        <!-- ================= 彈窗 1：抽中號碼球結果卡 ================= -->
+        <div id="result-modal" class="hidden fixed inset-0 z-50 bg-espresso/60 backdrop-blur-xs flex items-center justify-center p-5">
+            <div class="w-full max-w-[345px] bg-paper rounded-[30px] border-2 border-gold shadow-2xl p-6 text-center relative animate-ball-pop">
+                <p class="text-xs font-bold tracking-widest text-woodDark mb-1">幸運球掉落！</p>
+
+                <!-- 放大 3D 質感數字球 -->
+                <div class="my-4 flex justify-center">
+                    <div id="modal-ball-circle" class="w-28 h-28 rounded-full flex items-center justify-center shadow-xl border-4 border-white/85 relative"
+                         style="background: radial-gradient(circle at 32% 28%, #f8c4b8, #C04A3A 70%, #8a2c20 100%);">
+                        <div class="absolute top-3 left-5 w-8 h-5 rounded-full bg-white/45 rotate-[-25deg] blur-[1px]"></div>
+                        <span id="modal-ball-number" class="font-serif font-black text-5xl text-white drop-shadow-md relative z-10">08</span>
+                    </div>
+                </div>
+
+                <h3 class="font-serif text-xl font-bold text-espresso mb-2">第 <span id="modal-num-text">8</span> 號幸運球</h3>
+
+                <div class="my-3 py-3 px-4 rounded-2xl bg-milk/70 border border-latte/40">
+                    <p id="modal-blessing" class="font-serif text-sm font-bold text-espresso leading-relaxed">
+                        好運滾進來，今天手氣旺到不行！
+                    </p>
+                </div>
+
+                <p class="text-[11px] text-woodDark mb-5">收下後將自動啟動安全鎖，方便傳給下一位朋友。</p>
+
+                <button onclick="acceptAndLockForNext()" class="w-full py-3.5 px-4 rounded-2xl bg-espresso hover:bg-woodDark active:scale-[0.98] text-paper font-bold text-sm transition shadow-lg cursor-pointer flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4 text-gold" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                    <span>收下號碼並上鎖傳給下一位</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ================= 彈窗 2：主持人確認（單顆放回／全部重置，不使用 alert/confirm） ================= -->
+        <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-espresso/60 backdrop-blur-xs flex items-center justify-center p-5">
+            <div class="w-full max-w-[320px] bg-paper rounded-3xl border-2 border-latte shadow-2xl p-6 text-center animate-ball-pop">
+                <h3 id="confirm-title" class="font-serif text-lg font-bold text-espresso mb-2">確認放回盒子？</h3>
+                <p id="confirm-desc" class="text-xs text-woodDark leading-relaxed mb-5">確定要將這顆號碼球放回抽獎池重新抽嗎？</p>
+                <div class="flex gap-2.5">
+                    <button onclick="closeConfirmModal()" class="flex-1 py-2.5 rounded-xl bg-milk hover:bg-woodLight/70 text-espresso font-bold text-sm transition cursor-pointer">
+                        取消
+                    </button>
+                    <button id="confirm-ok-btn" class="flex-1 py-2.5 rounded-xl bg-crimson hover:bg-[#a93f31] text-paper font-bold text-sm transition shadow cursor-pointer">
+                        確定
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 輕量提示 Toast -->
+        <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-espresso/95 text-paper text-xs font-medium px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap"></div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. 全域狀態與本地儲存 (零 <input> 架構)
+        // ============================================================
+        const TOTAL_BALLS = 16;
+        const STORAGE_KEY = 'shake_ball_box_safe_v3';
+
+        // 溫潤馬卡龍色系球體配色
+        const BALL_PALETTE = [
+            { base: '#D97B6C', light: '#F3B6AB', dark: '#9B483B' }, // 珊瑚奶茶紅
+            { base: '#7AA38D', light: '#B4D1C1', dark: '#4D705D' }, // 鼠尾草綠
+            { base: '#D4A84F', light: '#F2D89B', dark: '#9A7426' }, // 暖金芥末
+            { base: '#8BA6B8', light: '#C2D5E0', dark: '#577182' }, // 霧霾藍
+            { base: '#C792A4', light: '#E6C2CE', dark: '#8C5B6C' }, // 乾燥玫瑰
+            { base: '#B59B7D', light: '#DECBB5', dark: '#7D664B' }, // 奶茶棕
+        ];
+
+        const BLESSINGS = [
+            "好運滾滾來，今天你的手氣旺到不行！",
+            "圓圓滿滿的一球，準備迎接驚喜禮物吧！",
+            "神來一搖！這顆球藏著滿滿的好兆頭。",
+            "快樂加倍，今天聚會的幸運星就是你！",
+            "順心如意，拆禮物前別忘了許個小願望。",
+            "微風暖陽，這顆球帶著剛剛好的緣分。",
+            "笑口常開，今年一路順風又順水！",
+            "幸運女神對你眨眼，準備開箱好禮！",
+            "心想事成，大吉大利，驚喜連連。",
+            "煩惱通通搖掉，只留下滿滿的好心情！",
+            "人緣爆棚的一天，全場掌聲送給你！",
+            "靈感與好運同行，做什麼都超順利。",
+            "平安喜樂，好事成雙，笑聲不斷。",
+            "這顆球閃閃發光，最適合特別的你！",
+            "緣分剛剛好，遇見屬於你的專屬驚喜。",
+            "壓軸好球！最棒的幸運就在你手中。"
+        ];
+
+        let lotsState = loadLotsState();
+        let hasEnteredStage = false;
+        let isHostView = false;
+
+        // 狀態機：'locked' | 'countdown' | 'shaking' | 'dropping' | 'result'
+        let boxPhase = 'locked';
+        let shakeProgress = 0;          // 0 ~ 100
+        let lastShakeEventTime = 0;     // 上一次偵測到有效搖晃的時間戳 (ms)
+        let chuteOpenAmount = 0;        // 0 ~ 1 出口滑門開啟比例
+        let droppingBall = null;        // 掉落中的球物件
+        let lastDrawnResult = null;     // 最新抽出的號碼球資料
+        let isHoldingFallback = false;  // 桌機備案按住狀態
+        let countdownTimer = null;
+
+        // 感測器變數
+        let lastAccelMag = null;
+        let smoothedGravity = { x: 0, y: 1 };
+        let shakeImpulseTimer = 0;
+
+        // 音效變數
+        let audioCtx = null;
+        let lastSoundTime = 0;
+
+        function loadLotsState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length === TOTAL_BALLS) return parsed;
+                }
+            } catch (e) {}
+            return Array.from({ length: TOTAL_BALLS }, (_, i) => ({
+                number: i + 1,
+                drawn: false,
+                order: null,
+                color: BALL_PALETTE[i % BALL_PALETTE.length],
+                blessing: BLESSINGS[i]
+            }));
+        }
+
+        function saveLotsState() {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(lotsState)); } catch (e) {}
+        }
+
+        // ============================================================
+        // 2. Web Audio API 合成音效（碰撞、開鎖、倒數逼逼、掉球歡慶）
+        // ============================================================
+        function initAudio() {
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) audioCtx = new AC();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playBallClick(intensity = 0.5) {
+            if (!audioCtx || audioCtx.state !== 'running') return;
+            const nowMs = Date.now();
+            if (nowMs - lastSoundTime < 45) return; // 節流防爆音
+            lastSoundTime = nowMs;
+
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                const freq = 350 + Math.random() * 250;
+                osc.frequency.setValueAtTime(freq, now);
+                osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.042);
+
+                const vol = Math.min(0.18, 0.03 + intensity * 0.14);
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(vol, now + 0.004);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.052);
+            } catch (e) {}
+        }
+
+        function playUnlockSound() {
+            if (!audioCtx || audioCtx.state !== 'running') return;
+            try {
+                const now = audioCtx.currentTime;
+                [440, 587.33].forEach((freq, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.07);
+                    gain.gain.setValueAtTime(0.001, now + i * 0.07);
+                    gain.gain.linearRampToValueAtTime(0.12, now + i * 0.07 + 0.01);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.16);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + i * 0.07);
+                    osc.stop(now + i * 0.07 + 0.18);
+                });
+            } catch (e) {}
+        }
+
+        function playBeep(high = false) {
+            if (!audioCtx || audioCtx.state !== 'running') return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(high ? 880 : 520, now);
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(0.13, now + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + (high ? 0.22 : 0.12));
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + (high ? 0.24 : 0.14));
+            } catch (e) {}
+        }
+
+        function playCelebrationChime() {
+            if (!audioCtx || audioCtx.state !== 'running') return;
+            try {
+                const now = audioCtx.currentTime;
+                [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.085);
+                    gain.gain.setValueAtTime(0.001, now + i * 0.085);
+                    gain.gain.linearRampToValueAtTime(0.15, now + i * 0.085 + 0.015);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.085 + 0.45);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + i * 0.085);
+                    osc.stop(now + i * 0.085 + 0.48);
+                });
+            } catch (e) {}
+        }
+
+        // ============================================================
+        // 3. HTML5 Canvas 2D 物理引擎與木框壓克力抽獎盒
+        // ============================================================
+        const canvas = document.getElementById('lottery-canvas');
+        const ctx = canvas.getContext('2d');
+        let cw = 360, ch = 420;
+        let box = { x: 40, y: 20, w: 280, h: 265, chuteW: 68, trayY: 365 };
+        let physicsBalls = [];
+        let animId = null;
+
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            cw = Math.max(280, rect.width);
+            ch = Math.max(365, Math.min(465, rect.height || 420));
+
+            canvas.width = cw * dpr;
+            canvas.height = ch * dpr;
+            canvas.style.width = cw + 'px';
+            canvas.style.height = ch + 'px';
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const boxW = Math.min(312, cw - 36);
+            const boxH = Math.min(265, ch * 0.62);
+            box = {
+                x: (cw - boxW) / 2,
+                y: 20,
+                w: boxW,
+                h: boxH,
+                chuteW: 68,
+                trayY: 20 + boxH + 76
+            };
+
+            const radius = getBallRadius();
+            physicsBalls.forEach(b => {
+                b.r = radius;
+                b.x = Math.max(box.x + radius, Math.min(box.x + box.w - radius, b.x));
+                b.y = Math.max(box.y + radius, Math.min(box.y + box.h - radius, b.y));
+            });
+        }
+
+        function getBallRadius() {
+            return Math.max(19, Math.min(24, box.w / 12.2));
+        }
+
+        function initPhysicsBalls() {
+            const radius = getBallRadius();
+            const remaining = lotsState.filter(l => !l.drawn);
+            physicsBalls = remaining.map((lot, idx) => {
+                const col = idx % 4;
+                const row = Math.floor(idx / 4);
+                return {
+                    number: lot.number,
+                    color: lot.color,
+                    r: radius,
+                    x: box.x + radius + 24 + col * (radius * 2.15) + (Math.random() - 0.5) * 10,
+                    y: box.y + box.h - radius - 10 - row * (radius * 2.1),
+                    vx: (Math.random() - 0.5) * 2,
+                    vy: (Math.random() - 0.5) * 2,
+                    angle: (Math.random() - 0.5) * 0.35,
+                    vAngle: 0
+                };
+            });
+            droppingBall = null;
+            chuteOpenAmount = 0;
+        }
+
+        // 當主持人將單顆已抽出的球放回盒內時，立即補回一顆實體球
+        function spawnSingleBall(lot) {
+            const radius = getBallRadius();
+            physicsBalls.push({
+                number: lot.number,
+                color: lot.color,
+                r: radius,
+                x: box.x + box.w / 2 + (Math.random() - 0.5) * 80,
+                y: box.y + radius + 12,
+                vx: (Math.random() - 0.5) * 3,
+                vy: 1.5,
+                angle: (Math.random() - 0.5) * 0.4,
+                vAngle: 0
+            });
+        }
+
+        function applyShakeImpulse(strength, playAudio = true) {
+            const power = Math.min(16, Math.max(3, strength));
+            physicsBalls.forEach(b => {
+                b.vx += (Math.random() - 0.5) * power * 1.4;
+                b.vy -= (0.35 + Math.random() * 0.85) * power * 1.15;
+                b.vAngle += (Math.random() - 0.5) * 0.22;
+            });
+            if (boxPhase === 'shaking') {
+                shakeImpulseTimer = 5;
+                if (playAudio) playBallClick(Math.min(1, strength / 14));
+                if (navigator.vibrate) {
+                    navigator.vibrate(Math.min(45, Math.floor(12 + strength * 1.8)));
+                }
+            }
+        }
+
+        function triggerDropBall() {
+            if (boxPhase !== 'shaking') return;
+            if (physicsBalls.length === 0) return;
+
+            boxPhase = 'dropping';
+            shakeProgress = 100;
+            updateProgressUI();
+            updatePhaseUI();
+
+            // 隨機挑選一顆盒內剩餘的數字球
+            const idx = Math.floor(Math.random() * physicsBalls.length);
+            const chosen = physicsBalls.splice(idx, 1)[0];
+
+            // 記錄為已抽出（不放回）
+            const drawnCount = lotsState.filter(l => l.drawn).length;
+            const lot = lotsState.find(l => l.number === chosen.number);
+            lot.drawn = true;
+            lot.order = drawnCount + 1;
+            lastDrawnResult = lot;
+            saveLotsState();
+            updateHeaderBadges();
+            renderHostGrid();
+
+            // 從底部出口中央掉落
+            droppingBall = {
+                ...chosen,
+                x: box.x + box.w / 2,
+                y: box.y + box.h - chosen.r,
+                vx: (Math.random() - 0.5) * 1.1,
+                vy: 3.6,
+                settledTime: 0
+            };
+
+            if (navigator.vibrate) navigator.vibrate([70, 35, 110]);
+        }
+
+        function stepPhysics() {
+            const gX = smoothedGravity.x * 0.45;
+            const gY = Math.max(0.28, smoothedGravity.y * 0.5);
+
+            // 更新盒內球體運動
+            for (let i = 0; i < physicsBalls.length; i++) {
+                const b = physicsBalls[i];
+                b.vx += gX;
+                b.vy += gY;
+                b.vx *= 0.992;
+                b.vy *= 0.992;
+
+                b.x += b.vx;
+                b.y += b.vy;
+                b.angle += b.vAngle;
+                b.vAngle *= 0.96;
+
+                if (b.x - b.r < box.x) {
+                    b.x = box.x + b.r;
+                    b.vx *= -0.72;
+                } else if (b.x + b.r > box.x + box.w) {
+                    b.x = box.x + box.w - b.r;
+                    b.vx *= -0.72;
+                }
+                if (b.y - b.r < box.y) {
+                    b.y = box.y + b.r;
+                    b.vy *= -0.7;
+                } else if (b.y + b.r > box.y + box.h) {
+                    b.y = box.y + box.h - b.r;
+                    if (boxPhase === 'shaking' && Math.abs(b.vy) > 3.2) {
+                        playBallClick(Math.min(0.6, Math.abs(b.vy) / 14));
+                    }
+                    b.vy *= -0.68;
+                    b.vx *= 0.94;
+                    b.vAngle += b.vx * 0.015;
+                }
+            }
+
+            // 球與球彈性碰撞
+            for (let i = 0; i < physicsBalls.length; i++) {
+                for (let j = i + 1; j < physicsBalls.length; j++) {
+                    const a = physicsBalls[i];
+                    const b = physicsBalls[j];
+                    const dx = b.x - a.x;
+                    const dy = b.y - a.y;
+                    const dist = Math.hypot(dx, dy);
+                    const minDist = a.r + b.r;
+
+                    if (dist > 0 && dist < minDist) {
+                        const nx = dx / dist;
+                        const ny = dy / dist;
+                        const overlap = (minDist - dist) / 2;
+                        a.x -= nx * overlap;
+                        a.y -= ny * overlap;
+                        b.x += nx * overlap;
+                        b.y += ny * overlap;
+
+                        const rvx = b.vx - a.vx;
+                        const rvy = b.vy - a.vy;
+                        const velAlongNormal = rvx * nx + rvy * ny;
+                        if (velAlongNormal > 0) continue;
+
+                        const restitution = 0.72;
+                        const impulse = -(1 + restitution) * velAlongNormal / 2;
+                        a.vx -= impulse * nx;
+                        a.vy -= impulse * ny;
+                        b.vx += impulse * nx;
+                        b.vy += impulse * ny;
+
+                        if (boxPhase === 'shaking' && Math.abs(velAlongNormal) > 3.8) {
+                            playBallClick(Math.min(0.65, Math.abs(velAlongNormal) / 15));
+                        }
+                    }
+                }
+            }
+
+            // 出口滑門開啟與掉球落入托盤
+            if (boxPhase === 'dropping' && droppingBall) {
+                chuteOpenAmount = Math.min(1, chuteOpenAmount + 0.09);
+                const d = droppingBall;
+                d.vy += 0.48;
+                d.x += d.vx;
+                d.y += d.vy;
+                d.angle += d.vx * 0.04;
+
+                const trayFloor = box.trayY - d.r;
+                if (d.y >= trayFloor) {
+                    d.y = trayFloor;
+                    if (Math.abs(d.vy) > 1.8) {
+                        d.vy *= -0.5;
+                        d.vx *= 0.85;
+                        playBallClick(0.9);
+                    } else {
+                        d.vy = 0;
+                        d.vx *= 0.9;
+                        d.settledTime++;
+                        if (d.settledTime > 24) {
+                            boxPhase = 'result';
+                            playCelebrationChime();
+                            updatePhaseUI();
+                            openResultModal();
+                        }
+                    }
+                }
+            }
+
+            // 核心防誤觸：停止搖晃超過 0.35 秒（350ms），進度條平滑洩氣歸零
+            if (boxPhase === 'shaking' && !isHoldingFallback && shakeProgress > 0) {
+                if (Date.now() - lastShakeEventTime > 350) {
+                    shakeProgress = Math.max(0, shakeProgress - 2.2);
+                    updateProgressUI();
+                }
+            }
+
+            // 桌機測試備案：按住集氣（僅在已解鎖且倒數結束後有效）
+            if (isHoldingFallback && boxPhase === 'shaking') {
+                lastShakeEventTime = Date.now();
+                applyShakeImpulse(10, true);
+                addShakeProgress(2.8);
+            }
+
+            if (shakeImpulseTimer > 0) shakeImpulseTimer--;
+        }
+
+        function drawBall(ball) {
+            ctx.save();
+            ctx.translate(ball.x, ball.y);
+            ctx.rotate(ball.angle);
+
+            // 底部柔影
+            ctx.beginPath();
+            ctx.arc(0, 3, ball.r, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(74, 59, 50, 0.14)';
+            ctx.fill();
+
+            // 3D 立體球體漸層
+            const grad = ctx.createRadialGradient(-ball.r * 0.3, -ball.r * 0.35, ball.r * 0.12, 0, 0, ball.r);
+            grad.addColorStop(0, ball.color.light);
+            grad.addColorStop(0.65, ball.color.base);
+            grad.addColorStop(1, ball.color.dark);
+
+            ctx.beginPath();
+            ctx.arc(0, 0, ball.r, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = 'rgba(74, 59, 50, 0.45)';
+            ctx.stroke();
+
+            // 米白數字底圓
+            ctx.beginPath();
+            ctx.arc(0, 0, ball.r * 0.58, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 252, 247, 0.94)';
+            ctx.fill();
+
+            // 高光反光
+            ctx.beginPath();
+            ctx.ellipse(-ball.r * 0.32, -ball.r * 0.42, ball.r * 0.28, ball.r * 0.14, -0.5, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+            ctx.fill();
+
+            // 號碼文字
+            ctx.fillStyle = '#4A3B32';
+            ctx.font = `900 ${Math.round(ball.r * 0.68)}px "Noto Serif TC", serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(String(ball.number), 0, 1);
+
+            ctx.restore();
+        }
+
+        function renderScene() {
+            ctx.clearRect(0, 0, cw, ch);
+            ctx.save();
+
+            if (shakeImpulseTimer > 0) {
+                ctx.translate((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 4);
+            }
+
+            // 1. 下方接收托盤
+            const trayW = 148;
+            const trayX = box.x + (box.w - trayW) / 2;
+            ctx.fillStyle = '#EDE3D5';
+            ctx.strokeStyle = '#C8A98E';
+            ctx.lineWidth = 3;
+            roundRect(ctx, trayX, box.trayY - 6, trayW, 20, 10);
+            ctx.fill();
+            ctx.stroke();
+
+            // 2. 抽獎盒霧面壓克力內部背景
+            const bgGrad = ctx.createLinearGradient(box.x, box.y, box.x + box.w, box.y + box.h);
+            bgGrad.addColorStop(0, '#FFFDF9');
+            bgGrad.addColorStop(1, '#F2E9DD');
+            ctx.fillStyle = bgGrad;
+            roundRect(ctx, box.x, box.y, box.w, box.h, 20);
+            ctx.fill();
+
+            // 3. 盒內所有剩餘數字球
+            physicsBalls.forEach(drawBall);
+
+            // 4. 壓克力玻璃斜向反光
+            ctx.save();
+            roundRect(ctx, box.x, box.y, box.w, box.h, 20);
+            ctx.clip();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+            ctx.beginPath();
+            ctx.moveTo(box.x + 25, box.y);
+            ctx.lineTo(box.x + 75, box.y);
+            ctx.lineTo(box.x - 10, box.y + box.h);
+            ctx.lineTo(box.x - 60, box.y + box.h);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // 5. 日式木質外框
+            ctx.lineWidth = 10;
+            ctx.strokeStyle = '#C8A98E';
+            roundRect(ctx, box.x, box.y, box.w, box.h, 20);
+            ctx.stroke();
+
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#8A6D4F';
+            roundRect(ctx, box.x - 5, box.y - 5, box.w + 10, box.h + 10, 24);
+            ctx.stroke();
+
+            // 6. 底部出口與開合滑門
+            const chuteX = box.x + (box.w - box.chuteW) / 2;
+            const chuteY = box.y + box.h - 6;
+
+            ctx.fillStyle = '#4A3B32';
+            roundRect(ctx, chuteX, chuteY, box.chuteW, 18, 4);
+            ctx.fill();
+
+            const halfW = box.chuteW / 2;
+            const slideOffset = chuteOpenAmount * (halfW + 4);
+            ctx.fillStyle = '#D4A84F';
+            ctx.strokeStyle = '#8A6D4F';
+            ctx.lineWidth = 1.5;
+            ctx.fillRect(chuteX - slideOffset, chuteY + 2, halfW, 12);
+            ctx.strokeRect(chuteX - slideOffset, chuteY + 2, halfW, 12);
+            ctx.fillRect(chuteX + halfW + slideOffset, chuteY + 2, halfW, 12);
+            ctx.strokeRect(chuteX + halfW + slideOffset, chuteY + 2, halfW, 12);
+
+            // 7. 正在掉落出來的幸運球
+            if (droppingBall) {
+                drawBall(droppingBall);
+            }
+
+            ctx.restore();
+        }
+
+        function roundRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+        }
+
+        function gameLoop() {
+            stepPhysics();
+            renderScene();
+            animId = requestAnimationFrame(gameLoop);
+        }
+
+        // ============================================================
+        // 4. DeviceMotion 與 DeviceOrientation 感測整合
+        // ============================================================
+        function handleDeviceOrientation(event) {
+            if (event.gamma !== null && event.beta !== null) {
+                const targetGx = Math.max(-1.2, Math.min(1.2, event.gamma / 32));
+                const targetGy = Math.max(-0.4, Math.min(1.3, event.beta / 45));
+                smoothedGravity.x += (targetGx - smoothedGravity.x) * 0.18;
+                smoothedGravity.y += (targetGy - smoothedGravity.y) * 0.18;
+            }
+        }
+
+        function handleDeviceMotion(event) {
+            const accG = event.accelerationIncludingGravity;
+            const accRaw = event.acceleration;
+
+            if (accG && accG.x !== null && accG.y !== null) {
+                const targetGx = Math.max(-1.3, Math.min(1.3, -accG.x / 7.8));
+                const targetGy = Math.max(-0.4, Math.min(1.35, -accG.y / 7.8));
+                smoothedGravity.x += (targetGx - smoothedGravity.x) * 0.22;
+                smoothedGravity.y += (targetGy - smoothedGravity.y) * 0.22;
+            }
+
+            let shakeStrength = 0;
+            if (accRaw && accRaw.x !== null && accRaw.y !== null) {
+                shakeStrength = Math.hypot(accRaw.x || 0, accRaw.y || 0, accRaw.z || 0);
+            } else if (accG) {
+                const mag = Math.hypot(accG.x || 0, accG.y || 0, accG.z || 0);
+                if (lastAccelMag !== null) shakeStrength = Math.abs(mag - lastAccelMag);
+                lastAccelMag = mag;
+            }
+
+            document.getElementById('accel-meter').textContent = `${shakeStrength.toFixed(1)} m/s²`;
+
+            if (isHostView) return;
+
+            // 在「已上鎖」或「倒數中」時，球仍可在盒內微幅滾動，但完全不累積集氣進度
+            if (boxPhase === 'locked' || boxPhase === 'countdown') {
+                if (shakeStrength > 3.5) {
+                    applyShakeImpulse(shakeStrength * 0.55, false);
+                }
+                return;
+            }
+
+            if (boxPhase !== 'shaking') return;
+
+            // 低靈敏度閾值（像搖手搖飲般輕晃即可集氣）
+            if (shakeStrength > 3.2) {
+                lastShakeEventTime = Date.now();
+                applyShakeImpulse(shakeStrength * 1.15, true);
+                addShakeProgress(Math.min(12, (shakeStrength - 2.6) * 2.0));
+            }
+        }
+
+        function addShakeProgress(amount) {
+            if (boxPhase !== 'shaking') return;
+            shakeProgress = Math.min(100, shakeProgress + amount);
+            updateProgressUI();
+            if (shakeProgress >= 100) {
+                triggerDropBall();
+            }
+        }
+
+        function updateProgressUI() {
+            const pct = Math.round(shakeProgress);
+            document.getElementById('shake-progress-bar').style.width = `${pct}%`;
+            document.getElementById('shake-percent-text').textContent = `${pct}%`;
+        }
+
+        async function enterStageWithSensor() {
+            initAudio();
+
+            const pill = document.getElementById('sensor-status-pill');
+            if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+                try {
+                    const perm = await DeviceMotionEvent.requestPermission();
+                    if (perm === 'granted') {
+                        window.addEventListener('devicemotion', handleDeviceMotion);
+                        window.addEventListener('deviceorientation', handleDeviceOrientation);
+                        pill.textContent = '搖動感測已啟用';
+                        pill.className = 'text-[11px] font-bold text-sage';
+                    } else {
+                        pill.textContent = '未允許感測器';
+                        pill.className = 'text-[11px] font-bold text-crimson';
+                        showToast('未允許動作權限，可使用底部測試備案');
+                    }
+                } catch (e) {
+                    pill.textContent = '感測器待命';
+                }
+            } else if (typeof DeviceMotionEvent !== 'undefined') {
+                window.addEventListener('devicemotion', handleDeviceMotion);
+                window.addEventListener('deviceorientation', handleDeviceOrientation);
+                pill.textContent = '已連接動作感測';
+                pill.className = 'text-[11px] font-bold text-sage';
+            } else {
+                pill.textContent = '電腦／無感測器';
+            }
+
+            hasEnteredStage = true;
+            document.getElementById('view-entry').classList.add('hidden');
+            document.getElementById('view-stage').classList.remove('hidden');
+
+            resizeCanvas();
+            initPhysicsBalls();
+            if (!animId) gameLoop();
+
+            // 進場後預設進入「已上鎖（傳遞手機中）」狀態
+            setLockedState();
+        }
+
+        // ============================================================
+        // 5. 四重防誤觸流程控制（上鎖 → 3-2-1 緩衝倒數 → 搖晃集氣 → 收下重鎖）
+        // ============================================================
+        function setLockedState() {
+            clearInterval(countdownTimer);
+            boxPhase = 'locked';
+            shakeProgress = 0;
+            droppingBall = null;
+            chuteOpenAmount = 0;
+            isHoldingFallback = false;
+            updateProgressUI();
+            updatePhaseUI();
+        }
+
+        function startCountdownToShake() {
+            const rem = lotsState.filter(l => !l.drawn).length;
+            if (rem === 0) return;
+
+            initAudio();
+            playUnlockSound();
+            if (navigator.vibrate) navigator.vibrate(30);
+
+            boxPhase = 'countdown';
+            updatePhaseUI();
+
+            const numEl = document.getElementById('countdown-number');
+            let count = 3;
+            numEl.textContent = count;
+            numEl.classList.remove('animate-countdown');
+            void numEl.offsetWidth;
+            numEl.classList.add('animate-countdown');
+            playBeep(false);
+
+            // 總長約 1 秒的簡短緩衝倒數 (每 340ms 跳一格)
+            clearInterval(countdownTimer);
+            countdownTimer = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    numEl.textContent = count;
+                    numEl.classList.remove('animate-countdown');
+                    void numEl.offsetWidth;
+                    numEl.classList.add('animate-countdown');
+                    playBeep(false);
+                } else {
+                    clearInterval(countdownTimer);
+                    playBeep(true);
+                    boxPhase = 'shaking';
+                    lastShakeEventTime = Date.now();
+                    updatePhaseUI();
+                }
+            }, 340);
+        }
+
+        function updatePhaseUI() {
+            const lockOverlay = document.getElementById('lock-overlay');
+            const cdOverlay = document.getElementById('countdown-overlay');
+            const emptyOverlay = document.getElementById('empty-overlay');
+            const phaseDot = document.getElementById('phase-dot');
+            const phaseLabel = document.getElementById('phase-label');
+            const topHint = document.getElementById('stage-top-hint');
+            const liveMsg = document.getElementById('sensor-live-msg');
+            const fallbackBtn = document.getElementById('desktop-fallback-btn');
+
+            const rem = lotsState.filter(l => !l.drawn).length;
+
+            if (rem === 0 && boxPhase === 'locked') {
+                lockOverlay.classList.add('hidden');
+                cdOverlay.classList.add('hidden');
+                emptyOverlay.classList.remove('hidden');
+                phaseDot.className = 'w-2.5 h-2.5 rounded-full bg-latte';
+                phaseLabel.textContent = '抽獎盒已空';
+                topHint.textContent = '全部抽完';
+                topHint.classList.remove('animate-gentle-pulse');
+                liveMsg.textContent = '請至主持人控台檢視紀錄或重置';
+                fallbackBtn.disabled = true;
+                return;
+            } else {
+                emptyOverlay.classList.add('hidden');
+            }
+
+            if (boxPhase === 'locked') {
+                lockOverlay.classList.remove('hidden');
+                cdOverlay.classList.add('hidden');
+                phaseDot.className = 'w-2.5 h-2.5 rounded-full bg-woodMid';
+                phaseLabel.textContent = '已上鎖（傳遞手機中）';
+                topHint.textContent = '接穩後點擊解鎖';
+                topHint.classList.remove('animate-gentle-pulse');
+                liveMsg.textContent = '安全鎖開啟中，遞手機不會累積集氣';
+                fallbackBtn.disabled = true;
+            } else if (boxPhase === 'countdown') {
+                lockOverlay.classList.add('hidden');
+                cdOverlay.classList.remove('hidden');
+                phaseDot.className = 'w-2.5 h-2.5 rounded-full bg-gold animate-pulse';
+                phaseLabel.textContent = '準備緩衝倒數中...';
+                topHint.textContent = '握緊手機';
+                topHint.classList.remove('animate-gentle-pulse');
+                liveMsg.textContent = '倒數結束後開始搖晃！';
+                fallbackBtn.disabled = true;
+            } else if (boxPhase === 'shaking') {
+                lockOverlay.classList.add('hidden');
+                cdOverlay.classList.add('hidden');
+                phaseDot.className = 'w-2.5 h-2.5 rounded-full bg-crimson animate-pulse';
+                phaseLabel.textContent = '已解鎖！請持續搖晃';
+                topHint.textContent = '輕搖集氣至 100%';
+                topHint.classList.add('animate-gentle-pulse');
+                liveMsg.textContent = '停止搖晃超過 0.35 秒，進度會自動洩氣歸零';
+                fallbackBtn.disabled = false;
+            } else if (boxPhase === 'dropping') {
+                lockOverlay.classList.add('hidden');
+                cdOverlay.classList.add('hidden');
+                phaseDot.className = 'w-2.5 h-2.5 rounded-full bg-sage';
+                phaseLabel.textContent = '出口開啟，幸運球掉落中';
+                topHint.textContent = '揭曉中...';
+                topHint.classList.remove('animate-gentle-pulse');
+                liveMsg.textContent = '恭喜搖出幸運數字球！';
+                fallbackBtn.disabled = true;
+            } else if (boxPhase === 'result') {
+                lockOverlay.classList.add('hidden');
+                cdOverlay.classList.add('hidden');
+                phaseDot.className = 'w-2.5 h-2.5 rounded-full bg-sage';
+                phaseLabel.textContent = '本輪已完成';
+                topHint.textContent = '請收下號碼';
+                topHint.classList.remove('animate-gentle-pulse');
+                fallbackBtn.disabled = true;
+            }
+        }
+
+        function openResultModal() {
+            if (!lastDrawnResult) return;
+            const lot = lastDrawnResult;
+
+            document.getElementById('modal-ball-number').textContent = String(lot.number).padStart(2, '0');
+            document.getElementById('modal-num-text').textContent = lot.number;
+            document.getElementById('modal-blessing').textContent = lot.blessing;
+
+            const circle = document.getElementById('modal-ball-circle');
+            circle.style.background = `radial-gradient(circle at 32% 28%, ${lot.color.light}, ${lot.color.base} 70%, ${lot.color.dark} 100%)`;
+
+            document.getElementById('result-modal').classList.remove('hidden');
+        }
+
+        function acceptAndLockForNext() {
+            document.getElementById('result-modal').classList.add('hidden');
+            setLockedState();
+            const rem = lotsState.filter(l => !l.drawn).length;
+            if (rem > 0) {
+                showToast('已重新上鎖，請放心傳給下一位！');
+            } else {
+                showToast('全部 16 顆號碼球已抽完！');
+            }
+        }
+
+        // ============================================================
+        // 6. 主持人控台（4x4 網格、單顆放回重抽、全部重置）
+        // ============================================================
+        function updateHeaderBadges() {
+            const rem = lotsState.filter(l => !l.drawn).length;
+            document.getElementById('remaining-badge').textContent = `剩餘 ${rem} / ${TOTAL_BALLS} 顆`;
+            document.getElementById('host-remaining-pill').textContent = `剩 ${rem} 顆`;
+        }
+
+        function renderHostGrid() {
+            const grid = document.getElementById('host-grid');
+            grid.innerHTML = '';
+
+            lotsState.forEach(lot => {
+                const isDrawn = lot.drawn;
+                const cell = document.createElement('button');
+                cell.type = 'button';
+                cell.className = `rounded-2xl p-2 flex flex-col items-center justify-center border min-h-[82px] transition ${
+                    isDrawn
+                        ? 'bg-sage/15 border-sage/50 hover:bg-sage/25 active:scale-95 shadow-inner cursor-pointer'
+                        : 'bg-white border-milk shadow-sm cursor-default'
+                }`;
+
+                if (isDrawn) {
+                    cell.onclick = () => openReturnBallConfirm(lot.number);
+                }
+
+                cell.innerHTML = `
+                    <div class="w-9 h-9 rounded-full flex items-center justify-center font-serif font-black text-base shadow-sm"
+                         style="${isDrawn
+                            ? 'background: #6E917D; color: #fff;'
+                            : `background: radial-gradient(circle at 30% 30%, ${lot.color.light}, ${lot.color.base}); color: #fff;`}">
+                        ${lot.number}
+                    </div>
+                    <span class="mt-1.5 text-[10px] font-bold ${isDrawn ? 'text-sage' : 'text-woodDark/60'}">
+                        ${isDrawn ? `已抽(#${lot.order})・放回` : '盒內'}
+                    </span>
+                `;
+                grid.appendChild(cell);
+            });
+        }
+
+        function toggleView() {
+            isHostView = !isHostView;
+            const entry = document.getElementById('view-entry');
+            const stage = document.getElementById('view-stage');
+            const host = document.getElementById('view-host');
+            const btnText = document.getElementById('toggle-view-text');
+
+            if (isHostView) {
+                entry.classList.add('hidden');
+                stage.classList.add('hidden');
+                host.classList.remove('hidden');
+                btnText.textContent = '參加者視角';
+                renderHostGrid();
+            } else {
+                host.classList.add('hidden');
+                btnText.textContent = '主持人控台';
+                if (hasEnteredStage) {
+                    stage.classList.remove('hidden');
+                    setTimeout(() => {
+                        resizeCanvas();
+                        updatePhaseUI();
+                    }, 20);
+                } else {
+                    entry.classList.remove('hidden');
+                }
+            }
+        }
+
+        // 自訂確認彈窗控制
+        let pendingConfirmAction = null;
+
+        function openReturnBallConfirm(ballNumber) {
+            document.getElementById('confirm-title').textContent = `將第 ${ballNumber} 號球放回盒內？`;
+            document.getElementById('confirm-desc').textContent = '放回後，這顆球會立刻重新出現在抽獎盒物理畫面中，供後續重抽使用。';
+            pendingConfirmAction = () => returnSingleBall(ballNumber);
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function openResetConfirm() {
+            document.getElementById('confirm-title').textContent = '確定全部重置（16 顆）？';
+            document.getElementById('confirm-desc').textContent = '將會清空所有抽出紀錄，並把 1～16 號球全部放回盒子中，畫面回到上鎖待機狀態。';
+            pendingConfirmAction = () => resetAllBalls();
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            pendingConfirmAction = null;
+        }
+
+        document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+            if (typeof pendingConfirmAction === 'function') pendingConfirmAction();
+            closeConfirmModal();
+        });
+
+        function returnSingleBall(ballNumber) {
+            const lot = lotsState.find(l => l.number === ballNumber);
+            if (!lot || !lot.drawn) return;
+
+            lot.drawn = false;
+            lot.order = null;
+            saveLotsState();
+
+            // 在實體物理盒內立即補回一顆球
+            spawnSingleBall(lot);
+            updateHeaderBadges();
+            renderHostGrid();
+            updatePhaseUI();
+            showToast(`已將第 ${ballNumber} 號球放回抽獎盒！`);
+        }
+
+        function resetAllBalls() {
+            lotsState.forEach(l => {
+                l.drawn = false;
+                l.order = null;
+            });
+            lastDrawnResult = null;
+            saveLotsState();
+
+            initPhysicsBalls();
+            updateHeaderBadges();
+            renderHostGrid();
+            setLockedState();
+            showToast('已重置全部 16 顆數字球！');
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2400);
+        }
+
+        // 綁定底部桌機測試備案「按住集氣」
+        const fallbackBtn = document.getElementById('desktop-fallback-btn');
+        const startHold = (e) => {
+            if (fallbackBtn.disabled || boxPhase !== 'shaking') return;
+            e.preventDefault();
+            initAudio();
+            isHoldingFallback = true;
+        };
+        const stopHold = () => { isHoldingFallback = false; };
+        fallbackBtn.addEventListener('mousedown', startHold);
+        fallbackBtn.addEventListener('touchstart', startHold, { passive: false });
+        window.addEventListener('mouseup', stopHold);
+        window.addEventListener('touchend', stopHold);
+        window.addEventListener('resize', () => { if (!isHostView && hasEnteredStage) resizeCanvas(); });
+
+        // 初始渲染
+        updateHeaderBadges();
+        renderHostGrid();
+    </script>
+</body>
+</html>
